@@ -1,0 +1,3 @@
+[submodule "rs"]
+	path = rs
+	url = tuwum.wairu.space@tangled.org:tuwum.wairu.space/nitroctl-rs
