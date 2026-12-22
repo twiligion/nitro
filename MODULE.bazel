@@ -1,0 +1,8 @@
+module(name = "nitro", version = "0.1.0")
+
+bazel_dep(name = "rules_cc", version = "0.2.29")
+bazel_dep(name = "platforms", version = "1.1.0")
+bazel_dep(name = "rules_pkg", version = "1.4.0")
+bazel_dep(name = "rules_python", version = "2.5.2")
+
+register_toolchains("//:sys_py_toolchain")

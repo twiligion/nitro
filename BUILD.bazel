@@ -1,0 +1,142 @@
+load("@rules_cc//cc:defs.bzl", "cc_binary")
+load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
+load("@rules_pkg//pkg:mappings.bzl", "pkg_files", "pkg_attributes")
+load("@rules_python//python:defs.bzl", "py_runtime", "py_runtime_pair")
+
+py_runtime(
+    name = "sys_python3",
+    interpreter_path = "/usr/local/bin/python3",
+    python_version = "PY3",
+)
+
+py_runtime_pair(
+    name = "sys_py_runtime_pair",
+    py3_runtime = ":sys_python3",
+)
+
+toolchain(
+    name = "sys_py_toolchain",
+    toolchain = ":sys_py_runtime_pair",
+    toolchain_type = "@bazel_tools//tools/python:toolchain_type",
+)
+
+C_FLAGS = [
+    "-Wall",
+    "-Wextra",
+    "-Wno-unused-parameter",
+    "-Wwrite-strings",
+] + select({
+    "@bazel_tools//tools/cpp:clang": ["-Wno-string-plus-int"],
+    "//conditions:default": [],
+})
+
+cc_binary(
+    name = "nitro",
+    srcs = [
+        "nitro.c",
+        "nitro.h",
+    ],
+    copts = C_FLAGS,
+    visibility = ["//visibility:public"],
+)
+
+cc_binary(
+    name = "pam_nitro.so",
+    srcs = ["pam_nitro.c"],
+    copts = C_FLAGS,
+    linkopts = ["-lpam"],
+    linkshared = True,
+    visibility = ["//visibility:public"],
+)
+
+config_setting(
+    name = "is_dbg",
+    values = {"compilation_mode": "dbg"},
+)
+
+genrule(
+    name = "nitroctl_rs",
+    srcs = [
+        "rs/Cargo.toml",
+        "rs/Cargo.lock",
+    ] + glob(["rs/src/**/*.rs"]),
+    outs = ["nitroctl"],
+    cmd = select({
+        ":is_dbg": """
+            set -e
+            MANIFEST=$$(realpath $(location rs/Cargo.toml))
+            TARGET_DIR=$$(mktemp -d)
+            trap 'rm -rf "$$TARGET_DIR"' EXIT
+            cargo build --manifest-path "$$MANIFEST" --target-dir "$$TARGET_DIR"
+            cp "$$TARGET_DIR/debug/nitroctl" $@
+        """,
+        "//conditions:default": """
+            set -e
+            MANIFEST=$$(realpath $(location rs/Cargo.toml))
+            TARGET_DIR=$$(mktemp -d)
+            trap 'rm -rf "$$TARGET_DIR"' EXIT
+            cargo build --release --manifest-path "$$MANIFEST" --target-dir "$$TARGET_DIR"
+            cp "$$TARGET_DIR/release/nitroctl" $@
+        """,
+    }),
+    local = True,
+    visibility = ["//visibility:public"],
+)
+
+pkg_files(
+    name = "sbin_files",
+    srcs = [":nitro"],
+    attributes = pkg_attributes(mode = "0755"),
+    prefix = "sbin",
+)
+
+pkg_files(
+    name = "bin_files",
+    srcs = [":nitroctl_rs"],
+    attributes = pkg_attributes(mode = "0755"),
+    prefix = "bin",
+)
+
+pkg_files(
+    name = "pam_files",
+    srcs = [":pam_nitro.so"],
+    attributes = pkg_attributes(mode = "0755"),
+    prefix = "lib",
+)
+
+pkg_files(
+    name = "man_files_8",
+    srcs = [
+        "halt.8",
+        "nitro.8",
+        "rs/man/nitroctl.1",
+    ],
+    prefix = "share/man/man8"
+)
+
+pkg_files(
+    name = "man_files_1",
+    srcs = [
+	"rs/man/nitroctl.1",
+    ],
+    prefix = "share/man/man1"
+)
+
+pkg_files(
+    name = "zsh_completions",
+    srcs = ["rs/completions/_nitroctl"],
+    prefix = "share/zsh/site-functions",
+)
+
+pkg_tar(
+    name = "nitro_dist",
+    srcs = [
+        ":sbin_files",
+        ":bin_files",
+        ":pam_files",
+        ":man_files_8",
+	":man_files_1",
+        ":zsh_completions",
+    ],
+    extension = "tar.gz",
+)
