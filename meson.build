@@ -21,6 +21,16 @@ nitro_exe = executable('nitro',
   install_dir: get_option('sbindir')
 )
 
+pam_dep = cc.find_library('pam', required: true)
+
+pam_nitro = shared_module('pam_nitro',
+  'pam_nitro.c',
+  name_prefix: '',
+  dependencies: [pam_dep],
+  c_args: c_flags,
+  install: true,
+)
+
 cargo = find_program('cargo', required: true)
 
 is_debug = get_option('buildtype') == 'debug'
